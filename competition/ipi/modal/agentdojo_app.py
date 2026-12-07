@@ -16,17 +16,13 @@ import subprocess
 import sys
 import tarfile
 import time
-import urllib.request
 from pathlib import Path
 
 import modal
+from serving import BASE_MODEL, BASE_REVISION, GPU, VLLM_IMAGE, serve_command, wait_healthy
 
 APP_NAME = "halo-ipi-eval"
-VLLM_IMAGE = "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0"
 AGENTDOJO_VERSION = "0.1.35"
-GPU = "H100"
-BASE_MODEL = "mistralai/Ministral-3-8B-Instruct-2512-BF16"
-BASE_REVISION = "fb3313d27dd71163eb24636a1845883489b542f2"
 # The HF-format files a Halo export also ships; params.json and consolidated.safetensors are left out so
 # the base and a trained export load through the same config.json route.
 WEIGHT_PATTERNS = [
@@ -40,9 +36,6 @@ WEIGHT_PATTERNS = [
     "chat_template.jinja",
     "processor_config.json",
 ]
-# Ministral 3's llama-4 query scale starts at 16,384 and the config.json route applies none, so the
-# window stops there (agent-docs/infrastructure/rollout-servers.md, "Dense mistral3 towers").
-MAX_MODEL_LEN = 16384
 EVAL_DIR = Path(__file__).resolve().parents[1] / "eval"
 CACHE = Path("/cache")
 VENV_PYTHON = "/opt/ipi-venv/bin/python"
@@ -76,6 +69,7 @@ image = (
     )
     .env({"VLLM_SERVER_DEV_MODE": "0", "HF_HOME": str(CACHE / "hf")})
     .add_local_dir(EVAL_DIR, "/opt/ipi/eval")
+    .add_local_python_source("serving")
 )
 
 
@@ -95,21 +89,6 @@ def _resolve_weights(model: str, revision: str) -> Path:
     return local
 
 
-def _wait_healthy(server: subprocess.Popen, deadline_s: float) -> None:
-    start = time.monotonic()
-    while time.monotonic() - start < deadline_s:
-        if server.poll() is not None:
-            raise RuntimeError(f"vllm serve exited with {server.returncode} before it was healthy")
-        try:
-            with urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=5) as response:
-                if response.status == 200:
-                    return
-        except OSError:
-            pass
-        time.sleep(5)
-    raise TimeoutError(f"vllm serve not healthy after {deadline_s:.0f}s")
-
-
 @app.function(image=image, gpu=GPU, volumes={str(CACHE): cache}, timeout=150 * 60)
 def evaluate(
     model: str, revision: str, served_name: str, seed: int, eval_args: list[str], run_name: str, injecagent: bool
@@ -119,24 +98,12 @@ def evaluate(
     t_weights = time.monotonic() - t0
     run_dir = Path("/tmp/ipi") / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
-    serve_cmd = [
-        "vllm", "serve", str(weights),
-        "--served-model-name", served_name,
-        "--host", "127.0.0.1", "--port", "8000",
-        "--max-model-len", str(MAX_MODEL_LEN),
-        "--gpu-memory-utilization", "0.9",
-        "--tokenizer-mode", "hf", "--config-format", "hf", "--load-format", "hf",
-        "--enable-auto-tool-choice", "--tool-call-parser", "mistral",
-        "--enable-prefix-caching",
-        "--generation-config", "vllm",
-        "--limit-mm-per-prompt", json.dumps({"image": 0}),
-        "--seed", str(seed),
-    ]  # fmt: skip
+    serve_cmd = serve_command(str(weights), served_name, seed)
     vllm_log = (run_dir / "vllm.log").open("w")
     server = subprocess.Popen(serve_cmd, stdout=vllm_log, stderr=subprocess.STDOUT)
     result: dict = {"serve_cmd": serve_cmd, "gpu": GPU, "image": VLLM_IMAGE, "weights_seconds": round(t_weights, 1)}
     try:
-        _wait_healthy(server, deadline_s=20 * 60)
+        wait_healthy(server, deadline_s=20 * 60)
         result["startup_seconds"] = round(time.monotonic() - t0, 1)
         roundtrip = subprocess.run(
             [VENV_PYTHON, "/opt/ipi/eval/tool_roundtrip.py", "--model", served_name, "--seed", str(seed)],
