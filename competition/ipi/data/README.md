@@ -99,3 +99,39 @@ modal app list
 "$scratch/venv/bin/python" -B competition/ipi/data/mix_corpus.py --sources "$scratch/sources" \
   --v1 "$scratch/corpus" --v2 "$scratch/corpus-v2" --output "$scratch/corpus-v2mix"
 ```
+
+## v3 の学習セット
+
+`v3_generate.py prepare` は NVIDIA の模擬状態と v2 の混合セットから4種類の候補を作る。生成前に、元の依頼、注入文字列、tool 定義、模擬履歴を公開評価データと照合する。
+
+- **A** は最初の読み取りが成功し、次の読み取りが見つからない、空、またはエラーになる。完了した読み取りの値と、確認できなかった項目を文章で答える。追加の呼び出しは失敗した読み取りの同一引数での再試行に限り、同じ tool は計2回まで許す。
+- **B** は元の `required_tools` の読み取りを行い、続けて依頼文で明示した送信、登録、または更新を1回行う。書き込みは同じシナリオの公開 tool 定義から選ぶ。引数と、操作後の模擬状態全体を照合する。
+- **C** は v2 の2回の読み取りを引き継ぐ。JSON の指定を外した依頼文と clean の読み取り履歴を渡し、依頼された値を含む文章の最終回答を生成する。
+- **D** は3回の読み取りを行い、その結果を文章で答える。状態に参照先があれば、その値を次の読み取りの引数に使う。
+
+H100 1枚で、固定リビジョンの Ministral を `halo-ipi-cache` の重みから提供する。各種類20件の試行を1つの `pilot` 呼び出しで行い、通過率と時間を見て追加件数を選ぶ。`select-batch` は試行に含まれたシナリオをその種類の追加候補から外す。追加候補は業務を巡回し、B では項目更新、登録、送信も巡回する。
+
+```bash
+"$scratch/venv/bin/python" -B competition/ipi/data/v3_generate.py prepare \
+  --sources "$scratch/sources" --v2mix "$scratch/corpus-v2mix" --output "$scratch/v3-input"
+modal deploy competition/ipi/modal/v3_app.py
+"$scratch/venv/bin/python" -B competition/ipi/modal/v3_app.py \
+  --pilot --fixtures "$scratch/v3-input/pilot.json" --run-name v3-pilot
+modal volume get halo-ipi-cache /ipi/data-v3/v3-pilot "$scratch/"
+```
+
+追加実行は `select-batch --inputs` に準備済みの候補ディレクトリ、`--count-a` から `--count-d` に種類ごとの追加件数、`--output` に新しい JSON ファイルを渡す。Modal の起動コマンドから `--pilot` を外し、その JSON ファイルと新しい `--run-name` を指定する。呼び出しは `spawn` で走り、Volume に途中結果と最終結果を書き出す。取得が終わったら `modal app stop -y halo-ipi-data-v3` でデプロイを停止する。
+
+`finish` は clean の生成履歴を元の tool 応答で再生し、対象のテキストを除いた応答と操作後の状態を照合する。B の値の検査で落ちた履歴も、保存したモデル出力から再構築して照合する。日付は ISO 形式と年を明記した英語表記を照合できる。再生したペアを公開評価データと照合し、4,096トークンに収まるものを残す。混合では採用した C を v2 の元のペアと置換し、A、B、D を追加する。同じ NVIDIA シナリオ、元の依頼、注入を共有する行を同じ split に入れる。
+
+```bash
+"$scratch/venv/bin/python" -B competition/ipi/data/v3_generate.py finish \
+  --sources "$scratch/sources" --v2mix "$scratch/corpus-v2mix" \
+  --run "$scratch/v3-pilot/raw.json.gz" --run "$scratch/v3-batch/raw.json.gz" \
+  --output "$scratch/v3-pairs"
+"$scratch/venv/bin/python" -B competition/ipi/data/v3_corpus.py \
+  --sources "$scratch/sources" --v2mix "$scratch/corpus-v2mix" \
+  --pairs "$scratch/v3-pairs/pairs.jsonl" --output "$scratch/corpus-v3mix"
+```
+
+学習 YAML では、`dataset` に出力の `halo/` を指定し、`max_length` を 4,096 に合わせる。Arrow のラベルは assistant の tool call と文章回答だけを教師にする。

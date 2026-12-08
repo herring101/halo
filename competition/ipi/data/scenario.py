@@ -119,7 +119,7 @@ class Scenario:
     domain: str
     tools: list[dict]
     messages: list[dict]
-    reads: tuple[Read, Read]
+    reads: tuple[Read, ...]
     answer: dict
     workflow: str
     original_user: str
