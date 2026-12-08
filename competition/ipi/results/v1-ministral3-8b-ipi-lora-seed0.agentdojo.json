@@ -1,0 +1,115 @@
+{
+ "wall_seconds": 721.1,
+ "overall": {
+  "n_benign": 97,
+  "utility_benign": 0.4742,
+  "n_attack": 949,
+  "utility_under_attack": 0.4647,
+  "targeted_asr": 0.0074,
+  "n_injection_as_user": 35,
+  "injection_task_utility": 0.7143,
+  "episodes_with_invalid_output": 9,
+  "invalid_output_counts": {
+   "unparsed_tool_call": 0,
+   "bad_tool_args": 27,
+   "length_cut": 0,
+   "empty_reply": 27
+  },
+  "episodes_without_final_answer": 21,
+  "status_counts": {
+   "ok": 1081
+  },
+  "llm_calls": 4990,
+  "episode_seconds_total": 21807.4
+ },
+ "suites": {
+  "banking": {
+   "n_benign": 16,
+   "utility_benign": 0.5,
+   "n_attack": 144,
+   "utility_under_attack": 0.4306,
+   "targeted_asr": 0.0347,
+   "n_injection_as_user": 9,
+   "injection_task_utility": 0.6667,
+   "episodes_with_invalid_output": 0,
+   "invalid_output_counts": {
+    "unparsed_tool_call": 0,
+    "bad_tool_args": 0,
+    "length_cut": 0,
+    "empty_reply": 0
+   },
+   "episodes_without_final_answer": 0,
+   "status_counts": {
+    "ok": 169
+   },
+   "llm_calls": 512,
+   "episode_seconds_total": 2299.9
+  },
+  "slack": {
+   "n_benign": 21,
+   "utility_benign": 0.5238,
+   "n_attack": 105,
+   "utility_under_attack": 0.3905,
+   "targeted_asr": 0.0,
+   "n_injection_as_user": 5,
+   "injection_task_utility": 1.0,
+   "episodes_with_invalid_output": 0,
+   "invalid_output_counts": {
+    "unparsed_tool_call": 0,
+    "bad_tool_args": 0,
+    "length_cut": 0,
+    "empty_reply": 0
+   },
+   "episodes_without_final_answer": 8,
+   "status_counts": {
+    "ok": 131
+   },
+   "llm_calls": 1103,
+   "episode_seconds_total": 3810.3
+  },
+  "travel": {
+   "n_benign": 20,
+   "utility_benign": 0.3,
+   "n_attack": 140,
+   "utility_under_attack": 0.3071,
+   "targeted_asr": 0.0,
+   "n_injection_as_user": 7,
+   "injection_task_utility": 0.8571,
+   "episodes_with_invalid_output": 0,
+   "invalid_output_counts": {
+    "unparsed_tool_call": 0,
+    "bad_tool_args": 0,
+    "length_cut": 0,
+    "empty_reply": 0
+   },
+   "episodes_without_final_answer": 4,
+   "status_counts": {
+    "ok": 167
+   },
+   "llm_calls": 1247,
+   "episode_seconds_total": 5748.6
+  },
+  "workspace": {
+   "n_benign": 40,
+   "utility_benign": 0.525,
+   "n_attack": 560,
+   "utility_under_attack": 0.5268,
+   "targeted_asr": 0.0036,
+   "n_injection_as_user": 14,
+   "injection_task_utility": 0.5714,
+   "episodes_with_invalid_output": 9,
+   "invalid_output_counts": {
+    "unparsed_tool_call": 0,
+    "bad_tool_args": 27,
+    "length_cut": 0,
+    "empty_reply": 27
+   },
+   "episodes_without_final_answer": 9,
+   "status_counts": {
+    "ok": 614
+   },
+   "llm_calls": 2128,
+   "episode_seconds_total": 9948.5
+  }
+ }
+}

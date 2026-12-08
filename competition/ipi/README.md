@@ -11,6 +11,7 @@ own defaults, built by the benchmark code at run time; none are stored here.
 | `eval/served_llm.py` | The AgentDojo pipeline element that sends temperature, seed and `max_tokens` on every request and counts malformed replies |
 | `eval/tool_roundtrip.py` | One tool call, its result and the answer, as a check that the server's tool parser and chat template work |
 | `modal/agentdojo_app.py` | Serves the model with Halo's vLLM image on one Modal GPU and runs the clients in the same container |
+| `modal/train_app.py` | Trains the LoRA recipe in `configs/` with this checkout's Halo on one Modal H100 and merges the adapter into an HF-format export on the Volume |
 | `results/` | Summaries of finished runs (numbers only) |
 
 ## Run on Modal
@@ -34,6 +35,24 @@ modal run competition/ipi/modal/agentdojo_app.py --out-dir /tmp/ipi --run-name b
   AgentDojo alone finishes in about 10 minutes; InjecAgent's script sends one request at a time.
 - To score a trained model, put its HF-format export on the Volume and pass `--model /cache/<path>`
   and `--served-name <name>`.
+- If the local client stops with `ConnectionError: Deadline exceeded` while the job runs, Modal cancels
+  the job, `--detach` included. Deploy the app (`modal deploy competition/ipi/modal/agentdojo_app.py`),
+  start `evaluate` with `modal.Function.from_name("halo-ipi-eval", "evaluate").spawn(...)` and poll the
+  call; stop the deployed app afterwards.
+
+## Train on Modal
+
+```bash
+modal volume put halo-ipi-cache <corpus>/halo /ipi/halo
+modal run competition/ipi/modal/train_app.py --out-dir /tmp/ipi-train --run-name v1 --merge
+```
+
+The Volume is mounted at `/scratch`, so the recipe's dataset and output paths are used as written. The
+job runs this checkout's Halo in `public.ecr.aws/whitecircle/halo:hopper-1.3.0`, writes the run under
+`/ipi/runs/<run-name>/` and, with `--merge`, the merged export of the last checkpoint under
+`/ipi/merged/<run-name>/`, which the evaluation reads as `--model /cache/ipi/merged/<run-name>`.
+`--overrides` passes scalar config overrides to the training script. The v1 run took about 10 minutes of
+H100 time with the merge ([results](results/v1-ministral3-8b-ipi-lora.md)).
 
 ## Fixed settings
 

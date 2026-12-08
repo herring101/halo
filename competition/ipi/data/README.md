@@ -56,7 +56,7 @@ whitehalo shell --scratch /scratch -- python scripts/training/sft.py \
   competition/ipi/configs/ministral3-8b-ipi-lora.yaml
 ```
 
-BF16 のベース約 8.92B パラメーターは約 16.6 GiB を占め、凍結される。LoRA r16 は言語モデルの線形層 238 個に約 44.6M パラメーターを加える。系列長 2,048、micro batch 1、gradient checkpointing で活性化のメモリを抑える。H100 上のピークメモリと学習結果は未測定。
+BF16 のベース約 8.92B パラメーターは約 16.6 GiB を占め、凍結される。LoRA r16 は言語モデルの線形層 238 個に約 44.6M パラメーターを加える。系列長 2,048、micro batch 1、gradient checkpointing で活性化のメモリを抑える。H100 1 枚での実測（ピーク割り当て 20.6 GB、2 エポック 94 ステップで 490 秒）と評価は [v1 の結果](../results/v1-ministral3-8b-ipi-lora.md) にある。
 
 ## 元タスクを拡張する場合
 
