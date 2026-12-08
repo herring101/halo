@@ -70,7 +70,7 @@ def _eligible(
     except ReservedTokenError:
         report["excluded_reserved_tokens"] += 1
         return None
-    if any(len(tokens["input_ids"]) > MAX_LENGTH for tokens in encoded):
+    if any(len(tokens["input_ids"]) > bake.max_length for tokens in encoded):
         report["excluded_length"] += 1
         return None
     return Candidate(rows, encoded, _split_keys(rows, additional))

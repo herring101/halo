@@ -23,8 +23,9 @@ class ReservedTokenError(ValueError):
 
 
 class MinistralBake:
-    def __init__(self, tokenizer):
+    def __init__(self, tokenizer, max_length: int = MAX_LENGTH):
         self.tokenizer = tokenizer
+        self.max_length = max_length
         self.boundaries = {}
         for role, markers in MARKERS.items():
             tokens = [tokenizer.encode(marker, add_special_tokens=False) for marker in markers]
@@ -93,7 +94,7 @@ class MinistralBake:
             "final_turn_closer_ids": dict.fromkeys(
                 ("answer", "answer_with_tools", "call", "call_with_tools"), self.eos
             ),
-            "max_length": MAX_LENGTH,
+            "max_length": self.max_length,
             "packed": False,
             "train_on_completions_only": True,
             "is_vlm": False,

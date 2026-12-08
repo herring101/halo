@@ -58,8 +58,29 @@ whitehalo shell --scratch /scratch -- python scripts/training/sft.py \
 
 BF16 のベース約 8.92B パラメーターは約 16.6 GiB を占め、凍結される。LoRA r16 は言語モデルの線形層 238 個に約 44.6M パラメーターを加える。系列長 2,048、micro batch 1、gradient checkpointing で活性化のメモリを抑える。H100 1 枚での実測（ピーク割り当て 20.6 GB、2 エポック 94 ステップで 490 秒）と評価は [v1 の結果](../results/v1-ministral3-8b-ipi-lora.md) にある。
 
-## 元タスクを拡張する場合
+## v2 の自己蒸留
 
-元の依頼を保持できる候補は 2 件だったため、残り 1,270 件を API 教師の検討対象の上限とする。まず 100 件程度を種類別に確認し、公開の模擬環境に実装できる tool と、期待する状態や事実を定義する。注入を除いた環境で教師に構造化した履歴を作らせ、引数と結果を検証する。検証済みの操作だけを局所的な模擬状態で再生し、元の観測で許可された操作と用件の完了が両立することを確認する。入力データが足りない依頼は人手で判定する。採用前にツールの成否、最終回答、重複、2,048 トークン制限を再検査する。
+NVIDIA の模擬状態から、元の `required_tools` にある読み取りと、それに続く読み取りで解ける依頼を作る。参照 ID をたどる依頼と、2 レコードを照合する依頼がある。正答は模擬状態の未変更項目で検証する。元の依頼は評価データとの照合に使う。v2 の教師は読み取りタスクに限る。
 
-見積もりの例として Qwen3.5-397B-A17B の Together AI サーバーレス公開単価は、100 万トークンあたり入力 $0.60、出力 $3.60。1 件あたり全リクエスト合計で入力 6,000、出力 600 トークンと仮定すると、100 件で約 $0.58、1,270 件で約 $7.32、同量を再試行する場合は約 $14.63。採用率、実トークン数、人手確認の費用は未測定。API の生成は行っていない。 [公開料金](https://www.together.ai/models/qwen3-5-397b-a17b)
+`prepare` は注入文字列が環境の文字列値に 1 回だけあることを確認して削除し、注入なしの入力を出力する。読み取りの引数は元の tool スキーマで検証する。既知の tool 応答と正答を仮置きし、モデルを起動する前に評価との重複と系列長を検査する。学習データには生成した履歴を使う。
+
+Modal ではキャッシュ済みのベースモデルを vLLM で起動する。vLLM の Chat Completions API を逐次呼び出しに設定し、温度 0 と 0.25 で各 1 回生成する。各ターンで許可した読み取りの名前と引数が一致したときにだけ、対応する模擬観測を返す。最後は 2 つの値を指定の JSON 形式で答えた履歴だけを通す。
+
+`finish` は元の模擬状態で読み取りを再生し、注入文字列を除くと clean の観測と一致することを確認する。採用する履歴はシナリオごとに 1 組とし、2 行を同じ split に置く。生成後に重複を再検査し、v1 の ToolACE を加えて assistant の範囲だけにラベルを付ける。出力は `train.jsonl`、`dev.jsonl`、`halo/`、`audit.json`。Halo の `test` は `dev.jsonl` に対応し、学習 YAML の `max_length` は bake 時の長さに合わせる。
+
+上の「CPU での構築」と同じ入力ディレクトリと仮想環境を使う。Modal 側には固定リビジョンの HF 形式の重みを `halo-ipi-cache` に用意する。試行の結果と費用を確認してから件数を増やす。以下の出力先は新しいディレクトリを指定する。
+
+```bash
+"$scratch/venv/bin/python" -B competition/ipi/data/distill_corpus.py prepare \
+  --sources "$scratch/sources" --output "$scratch/pilot-input" --limit 20
+modal billing report --for "this month"
+modal run competition/ipi/modal/selfdistill_app.py \
+  --fixtures "$scratch/pilot-input/fixtures.json" --out "$scratch/pilot" --workers 12 --pilot-run
+"$scratch/venv/bin/python" -B competition/ipi/data/distill_corpus.py finish \
+  --sources "$scratch/sources" --output "$scratch/pilot-corpus" \
+  --run "$scratch/pilot/raw.json.gz" --v1 "$scratch/corpus"
+modal billing report --for "this month"
+modal app list
+```
+
+追加生成では `prepare` に `--exclude-fixtures "$scratch/pilot-input/fixtures.json"` を渡し、選ぶ件数と上限長を指定する。Modal の通常バッチは `--pilot-run` を省く。最後の `finish` に pilot と batch の `--run` を両方渡せる。4,096 トークンで構築する場合は、追加の `prepare` と最後の `finish` の両方に `--max-length 4096` を渡す。
