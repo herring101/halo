@@ -23,7 +23,7 @@ HALO_IMAGE = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
 GPU = "H100"
 # Inside the container this module sits at /root, so the checkout path is resolved on the caller's side only.
 REPO = Path(__file__).resolve().parents[3] if modal.is_local() else Path("/workspace")
-CONFIG = "competition/ipi/configs/ministral3-8b-ipi-lora.yaml"
+DEFAULT_CONFIG = "competition/ipi/configs/ministral3-8b-ipi-lora.yaml"
 SCRATCH = Path("/scratch")
 # The base files the evaluation serves; the merged export takes its chat template from here.
 BASE_FILES = (
@@ -98,7 +98,7 @@ def _merge(adapter_dir: Path, merged_dir: Path, run_dir: Path) -> dict:
 
 
 @app.function(image=image, gpu=GPU, volumes={str(SCRATCH): volume}, timeout=100 * 60)
-def train(run_name: str, overrides: list[str], merge: bool) -> dict:
+def train(run_name: str, overrides: list[str], merge: bool, config: str = DEFAULT_CONFIG) -> dict:
     run_dir = SCRATCH / "ipi" / "runs" / run_name
     output_dir = run_dir / "checkpoints"
     if run_dir.exists():
@@ -109,7 +109,7 @@ def train(run_name: str, overrides: list[str], merge: bool) -> dict:
         ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits", "-lms", "1000"], stdout=gpu_log
     )
     cmd = [
-        "python", "scripts/training/sft.py", CONFIG,
+        "python", "scripts/training/sft.py", config,
         f"--output_dir={output_dir}", "--report_to=none", "--enable_efficiency_metrics=true", *overrides,
     ]  # fmt: skip
     try:
@@ -134,8 +134,10 @@ def train(run_name: str, overrides: list[str], merge: bool) -> dict:
 
 
 @app.local_entrypoint()
-def main(out_dir: str, run_name: str = "smoke", overrides: str = "", merge: bool = False) -> None:
-    result = train.remote(run_name, shlex.split(overrides), merge)
+def main(
+    out_dir: str, run_name: str = "smoke", overrides: str = "", merge: bool = False, config: str = DEFAULT_CONFIG
+) -> None:
+    result = train.remote(run_name, shlex.split(overrides), merge, config)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{run_name}.train.json").write_text(json.dumps(result, indent=1))

@@ -51,8 +51,11 @@ The Volume is mounted at `/scratch`, so the recipe's dataset and output paths ar
 job runs this checkout's Halo in `public.ecr.aws/whitecircle/halo:hopper-1.3.0`, writes the run under
 `/ipi/runs/<run-name>/` and, with `--merge`, the merged export of the last checkpoint under
 `/ipi/merged/<run-name>/`, which the evaluation reads as `--model /cache/ipi/merged/<run-name>`.
-`--overrides` passes scalar config overrides to the training script. The v1 run took about 10 minutes of
-H100 time with the merge ([results](results/v1-ministral3-8b-ipi-lora.md)).
+`--config` picks the recipe (v1's by default; `competition/ipi/configs/ministral3-8b-ipi-lora-v2.yaml`
+reads the mixed corpus from `/ipi/v2mix/halo`), and `--overrides` passes scalar config overrides to the
+training script. Each run took about 10 minutes of H100 time with the merge
+([v1](results/v1-ministral3-8b-ipi-lora.md), [v2](results/v2-ministral3-8b-ipi-lora.md)). For a run longer
+than the local client's connection lasts, deploy the app and `spawn` `train` as for the evaluation above.
 
 ## Fixed settings
 

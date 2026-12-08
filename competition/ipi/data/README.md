@@ -84,3 +84,18 @@ modal app list
 ```
 
 追加生成では `prepare` に `--exclude-fixtures "$scratch/pilot-input/fixtures.json"` を渡し、選ぶ件数と上限長を指定する。Modal の通常バッチは `--pilot-run` を省く。最後の `finish` に pilot と batch の `--run` を両方渡せる。4,096 トークンで構築する場合は、追加の `prepare` と最後の `finish` の両方に `--max-length 4096` を渡す。
+
+## v2 の学習セット
+
+`mix_corpus.py` は次の 3 つを合わせる。
+
+- v2 の 470 組全部。
+- v1 の組のうち、v2 と同じ NVIDIA シナリオを除いた状態更新 10 組と読み取り 90 組。読み取りの 90 組はシード付きのハッシュ順で選ぶ。
+- ToolACE のうち、tool 応答の直後に次の tool を呼ぶターンを含まない 83 行。240 行のうち 157 行はそのターンを含むので外した。残る 83 行は tool 応答のあとに文章で答え、次の呼び出しは次の user ターンから始まる。
+
+全行を評価との重複検査にもう一度かけ、4,096 トークンで bake する。元の依頼か注入文字列を共有する組は同じ split に入る。2026-12-08 の構築では重複でも長さでも除外は無く、train 1,132 行、dev 91 行になった。
+
+```bash
+"$scratch/venv/bin/python" -B competition/ipi/data/mix_corpus.py --sources "$scratch/sources" \
+  --v1 "$scratch/corpus" --v2 "$scratch/corpus-v2" --output "$scratch/corpus-v2mix"
+```
