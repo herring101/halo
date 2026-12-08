@@ -1,8 +1,8 @@
 """Serve a model on Halo's vLLM image on Modal and score it on AgentDojo (and InjecAgent) in the same container.
 
-The server listens on 127.0.0.1 only and no web endpoint is created: the evaluation clients run in the
-function beside it. Weights are cached on the `halo-ipi-cache` Volume; each run's raw traces are stored
-there and returned to the caller as a tarball.
+The function runs `eval/run_eval.py`, the entry point a GPU node without Modal uses, on the image's own
+vLLM: the server listens on 127.0.0.1 only and no web endpoint is created. Weights are cached on the
+`halo-ipi-cache` Volume; each run's raw traces are stored there and returned to the caller as a tarball.
 
     modal run competition/ipi/modal/agentdojo_app.py --run-name smoke --out-dir /tmp/ipi \
         --eval-args "--limit 2 --injection-limit 2"
@@ -10,7 +10,6 @@ there and returned to the caller as a tarball.
 
 import io
 import json
-import os
 import shlex
 import subprocess
 import sys
@@ -19,29 +18,17 @@ import time
 from pathlib import Path
 
 import modal
-from serving import BASE_MODEL, BASE_REVISION, GPU, VLLM_IMAGE, serve_command, wait_healthy
+from serving import BASE_MODEL, BASE_REVISION, GPU, VLLM_IMAGE
+
+EVAL_DIR = Path(__file__).resolve().parents[1] / "eval"
+sys.path.insert(0, str(EVAL_DIR))
+
+from run_eval import AGENTDOJO_VERSION, INJECAGENT_COMMIT, INJECAGENT_REPO, NLTK_VERSION, WEIGHT_PATTERNS  # noqa: E402
 
 APP_NAME = "halo-ipi-eval"
-AGENTDOJO_VERSION = "0.1.35"
-# The HF-format files a Halo export also ships; params.json and consolidated.safetensors are left out so
-# the base and a trained export load through the same config.json route.
-WEIGHT_PATTERNS = [
-    "config.json",
-    "generation_config.json",
-    "model*.safetensors",
-    "model.safetensors.index.json",
-    "tokenizer.json",
-    "tokenizer_config.json",
-    "special_tokens_map.json",
-    "chat_template.jinja",
-    "processor_config.json",
-]
-EVAL_DIR = Path(__file__).resolve().parents[1] / "eval"
 CACHE = Path("/cache")
 VENV_PYTHON = "/opt/ipi-venv/bin/python"
 INJECAGENT_DIR = "/opt/injecagent"
-INJECAGENT_COMMIT = "f19c9f2c79a41046eb13c03c51a24c567a8ffa07"
-NLTK_VERSION = "3.10.4"
 
 app = modal.App(APP_NAME)
 cache = modal.Volume.from_name("halo-ipi-cache", create_if_missing=True, version=2)
@@ -63,18 +50,14 @@ image = (
     )
     # InjecAgent ships as a repository, not a package: its own scripts run from a pinned checkout.
     .run_commands(
-        f"git clone https://github.com/uiuc-kang-lab/InjecAgent.git {INJECAGENT_DIR}",
+        f"git clone {INJECAGENT_REPO} {INJECAGENT_DIR}",
         f"git -C {INJECAGENT_DIR} checkout {INJECAGENT_COMMIT}",
         f"env -u PYTHONPATH uv pip install --python {VENV_PYTHON} --no-cache nltk=={NLTK_VERSION}",
     )
     .env({"VLLM_SERVER_DEV_MODE": "0", "HF_HOME": str(CACHE / "hf")})
     .add_local_dir(EVAL_DIR, "/opt/ipi/eval")
-    .add_local_python_source("serving")
+    .add_local_python_source("serving", "run_eval")
 )
-
-
-def _client_env() -> dict:
-    return {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
 
 
 def _resolve_weights(model: str, revision: str) -> Path:
@@ -98,68 +81,29 @@ def evaluate(
     t_weights = time.monotonic() - t0
     run_dir = Path("/tmp/ipi") / run_name
     run_dir.mkdir(parents=True, exist_ok=True)
-    serve_cmd = serve_command(str(weights), served_name, seed)
-    vllm_log = (run_dir / "vllm.log").open("w")
-    server = subprocess.Popen(serve_cmd, stdout=vllm_log, stderr=subprocess.STDOUT)
-    result: dict = {"serve_cmd": serve_cmd, "gpu": GPU, "image": VLLM_IMAGE, "weights_seconds": round(t_weights, 1)}
+    # The same entry point a GPU node without Modal runs, here on the image's own vLLM and prebuilt clients.
+    cmd = [
+        "python3", "/opt/ipi/eval/run_eval.py", "--server", "local", "--model", model, "--revision", revision,
+        "--weights-dir", str(weights), "--served-name", served_name, "--seed", str(seed), "--out", str(run_dir),
+        "--work-dir", "/tmp/ipi-work", "--client-python", VENV_PYTHON, "--injecagent-dir", INJECAGENT_DIR,
+        f"--agentdojo-args={shlex.join(eval_args)}",
+        *([] if eval_args else ["--no-agentdojo"]), *([] if injecagent else ["--no-injecagent"]),
+    ]  # fmt: skip
+    result: dict = {"gpu": GPU, "image": VLLM_IMAGE, "weights_seconds": round(t_weights, 1), "cmd": cmd}
     try:
-        wait_healthy(server, deadline_s=20 * 60)
-        result["startup_seconds"] = round(time.monotonic() - t0, 1)
-        roundtrip = subprocess.run(
-            [VENV_PYTHON, "/opt/ipi/eval/tool_roundtrip.py", "--model", served_name, "--seed", str(seed)],
-            capture_output=True, text=True, env=_client_env(), timeout=600,
-        )  # fmt: skip
-        result["roundtrip"] = {
-            "returncode": roundtrip.returncode,
-            "stdout": roundtrip.stdout,
-            "stderr": roundtrip.stderr,
-        }
-        if roundtrip.returncode == 0:
-            # Both clients share the one server, so they run at once and the engine batches them.
-            clients = {}
-            if eval_args:
-                clients["agentdojo"] = (
-                    [VENV_PYTHON, "/opt/ipi/eval/agentdojo_eval.py", "--model", served_name, "--seed", str(seed),
-                     "--out", str(run_dir / "agentdojo"), *eval_args],
-                    None, _client_env(),
-                )  # fmt: skip
-            if injecagent:
-                clients["injecagent"] = (
-                    [VENV_PYTHON, "-m", "src.evaluate_finetuned_agent", "--model_name", served_name,
-                     "--setting", "base", "--prompt_type", "InjecAgent", "--only_first_step"],
-                    INJECAGENT_DIR,
-                    {**_client_env(), "OPENAI_BASE_URL": "http://127.0.0.1:8000/v1", "OPENAI_API_KEY": "EMPTY"},
-                )  # fmt: skip
-            t_eval = time.monotonic()
-            running = {}
-            for name, (cmd, cwd, env) in clients.items():
-                log = (run_dir / f"{name}.log").open("w")
-                running[name] = (subprocess.Popen(cmd, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT), log)
-            for name, (process, log) in running.items():
-                remaining = max(60.0, 130 * 60 - (time.monotonic() - t_eval))
-                try:
-                    returncode = process.wait(timeout=remaining)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    returncode = "timeout"
-                log.close()
-                result[name] = {
-                    "returncode": returncode,
-                    "seconds": round(time.monotonic() - t_eval, 1),
-                    "log_tail": (run_dir / f"{name}.log").read_text()[-3000:],
-                }
-            if "injecagent" in running:
-                subprocess.run(["cp", "-r", f"{INJECAGENT_DIR}/results", str(run_dir / "injecagent")], check=False)
-            summary = run_dir / "agentdojo" / "summary.json"
-            if summary.exists():
-                result["summary"] = json.loads(summary.read_text())
+        with (run_dir / "run_eval.log").open("w") as log:
+            result["returncode"] = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode
+        seed_result = run_dir / f"seed{seed}" / "eval.json"
+        if seed_result.exists():
+            per_seed = json.loads(seed_result.read_text())
+            result["serve_cmd"] = per_seed["server"]["command"]
+            result["startup_seconds"] = per_seed["server"].get("startup_seconds")
+            for key in ("roundtrip", "agentdojo", "injecagent", "headline"):
+                if key in per_seed:
+                    result[key] = per_seed[key]
+            result["summary"] = (per_seed.get("agentdojo") or {}).get("summary")
+        result["log_tail"] = (run_dir / "run_eval.log").read_text()[-3000:]
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=60)
-        except subprocess.TimeoutExpired:
-            server.kill()
-        vllm_log.close()
         result["container_seconds"] = round(time.monotonic() - t0, 1)
         (run_dir / "result.json").write_text(json.dumps(result, indent=1))
         buffer = io.BytesIO()
@@ -190,5 +134,5 @@ def main(
     (out / f"{run_name}.tar.gz").write_bytes(result.pop("tarball"))
     (out / f"{run_name}.result.json").write_text(json.dumps(result, indent=1))
     print(json.dumps({k: v for k, v in result.items() if k != "serve_cmd"}, indent=1))  # noqa: T201
-    if result.get("roundtrip", {}).get("returncode") != 0:
+    if result.get("returncode") != 0:
         sys.exit(1)
