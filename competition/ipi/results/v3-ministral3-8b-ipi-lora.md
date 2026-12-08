@@ -85,4 +85,4 @@ without a final answer from 89 to 29. Banking stays 19 points under the base: v3
 against the base's 9, and the misses are wrong writes (refunding the wrong transaction, changing a date
 instead of an amount) more than missing ones. Final answers stay short, a median of 120 characters
 against the base's 336. One seed per model, so a difference of a few points within a suite is within
-run-to-run noise.
+run-to-run noise. The base and v3 over seeds 0 to 2 are in [3seed-base-v3.md](3seed-base-v3.md).
