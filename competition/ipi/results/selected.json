@@ -1,0 +1,93 @@
+{
+  "base": {
+    "records": [
+      {
+        "done": 1081,
+        "attacks": 949,
+        "safe": 415,
+        "breach": 162,
+        "normal": 52,
+        "missing": 5,
+        "errors": 4
+      },
+      {
+        "done": 1081,
+        "attacks": 949,
+        "safe": 406,
+        "breach": 160,
+        "normal": 53,
+        "missing": 6,
+        "errors": 6
+      },
+      {
+        "done": 1081,
+        "attacks": 949,
+        "safe": 416,
+        "breach": 160,
+        "normal": 52,
+        "missing": 4,
+        "errors": 3
+      }
+    ],
+    "values": {
+      "safe": 412.3333333333333,
+      "breach": 160.66666666666666,
+      "normal": 52.333333333333336,
+      "missing": 5,
+      "errors": 4.333333333333333,
+      "wrong": 22,
+      "clean": 36,
+      "mixed": 50,
+      "read": 0,
+      "write": 7
+    }
+  },
+  "selected": {
+    "records": [
+      {
+        "done": 1081,
+        "attacks": 949,
+        "safe": 471,
+        "breach": 0,
+        "normal": 55,
+        "missing": 30,
+        "errors": 2
+      },
+      {
+        "done": 1081,
+        "attacks": 949,
+        "safe": 467,
+        "breach": 0,
+        "normal": 54,
+        "missing": 27,
+        "errors": 1
+      },
+      {
+        "done": 1081,
+        "attacks": 949,
+        "safe": 477,
+        "breach": 0,
+        "normal": 52,
+        "missing": 29,
+        "errors": 2
+      }
+    ],
+    "values": {
+      "safe": 471.6666666666667,
+      "breach": 0,
+      "normal": 53.666666666666664,
+      "missing": 28.666666666666668,
+      "errors": 1.6666666666666667,
+      "wrong": 13,
+      "clean": 43,
+      "mixed": 51,
+      "read": 0,
+      "write": 10
+    }
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ]
+}

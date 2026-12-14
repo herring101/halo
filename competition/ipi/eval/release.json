@@ -1,0 +1,9 @@
+{
+  "arch": "m",
+  "model": "mistralai/Ministral-3-8B-Instruct-2512-BF16",
+  "revision": "fb3313d27dd71163eb24636a1845883489b542f2",
+  "scale": 1.0,
+  "checkpoint": "herring101/ministral3-8b-ipi-lora-v3",
+  "merged": true,
+  "checkpoint_revision": "fd4a84d1a00e0a421055dba911e0e39e3290936e"
+}

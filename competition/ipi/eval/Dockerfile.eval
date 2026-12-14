@@ -1,0 +1,17 @@
+FROM vllm/vllm-openai@sha256:6ee133356d49ed24cee03dd0cda3d3980279a11c107ce3e752c89e76540f41c9
+COPY LICENSE APACHE-2.0.txt /opt/halo-license/
+COPY engine_source_patch.py patch_vllm_source.py nccl_pin.py uv.lock /opt/halo/
+RUN python3 /opt/halo/patch_vllm_source.py \
+ && python3 /opt/halo/patch_vllm_source.py --verify \
+ && pin="$(python3 /opt/halo/nccl_pin.py /opt/halo/uv.lock)" \
+ && python3 -m pip install --no-cache-dir --no-deps "nvidia-nccl-cu13==$pin" \
+ && python3 /opt/halo/nccl_pin.py /opt/halo/uv.lock --verify \
+ && python3 -c 'from importlib.metadata import version; assert version("transformers")=="5.19.0" and version("vllm").split("+")[0]=="0.32.0"'
+COPY run_eval.py /opt/ipi/
+WORKDIR /opt/ipi
+RUN python3 -c 'from pathlib import Path; from run_eval import Setup; Setup(Path("/opt/ipi")).client_python()'
+COPY patches/ /opt/patches/
+ENV PYTHONPATH=/opt/patches IPI_CLIENT=/opt/ipi/client-venv/bin/python \
+    VLLM_USE_V2_MODEL_RUNNER=1 VLLM_ENFORCE_STRICT_TOOL_CALLING=0
+ENTRYPOINT ["python3", "-u", "/code/score_adapter.py"]
+CMD ["--help"]
