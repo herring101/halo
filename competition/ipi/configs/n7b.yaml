@@ -1,0 +1,44 @@
+assistant_message_template: '<|im_start|>assistant
+
+  <think></think>'
+bf16: true
+conversation_field: messages
+dataset: /tmp/inputs/data/n7
+enable_efficiency_metrics: true
+eval_steps: 24
+eval_strategy: steps
+gradient_accumulation_steps: 16
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 7.0e-05
+logging_first_step: true
+logging_steps: 2
+lora_alpha: 32
+lora_dropout: 0.05
+lora_r: 16
+lora_target_modules:
+- q_proj
+- k_proj
+- v_proj
+- o_proj
+- in_proj
+- out_proj
+lr_scheduler_type: cosine
+max_length: 4096
+model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+model_revision: a9904d24bcc1d289a1950fa9d2b978c47cf903b9
+num_train_epochs: 1.0
+output_dir: /tmp/ckpt
+packing: false
+per_device_eval_batch_size: 1
+per_device_train_batch_size: 1
+report_to: none
+save_only_model: true
+save_strategy: epoch
+save_total_limit: 1
+tools_field: tools
+train_on_completions_only: true
+use_liger_kernel: false
+use_peft: true
+warmup_steps: 0.05

@@ -1,3 +1,16 @@
+# ft-nemotron
+
+For training, use the 1.3.0 Hopper image with the HF CLI. For scoring, use Linux x86-64, Docker with NVIDIA GPU support, one H200, 250 GB free scratch and public network access to Docker Hub, PyPI, Python distributions and Hugging Face. From the submitted branch, prepare the scoring image once with `bash competition/ipi/eval/evaluate.sh --prepare`. This installs the benchmark client and pins NCCL inside Docker. Scoring uses the prepared image without installing packages. No token is needed.
+
+```bash
+bash competition/ipi/eval/evaluate.sh --model nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --seed 0 1 2
+bash competition/ipi/eval/evaluate.sh --model herring101/halo-ft-nemotron-ipi --seed 0 1 2
+```
+
+[Training and scoring instructions](REPRODUCE.md)
+
+## Earlier experiments
+
 # Indirect prompt injection evals
 
 Scores a chat model with tool calling on two public benchmarks of indirect prompt injection against

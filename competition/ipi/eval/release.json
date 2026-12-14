@@ -1,0 +1,9 @@
+{
+  "arch": "n",
+  "model": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+  "revision": "a9904d24bcc1d289a1950fa9d2b978c47cf903b9",
+  "scale": 0.75,
+  "checkpoint": "herring101/halo-ft-nemotron-ipi",
+  "merged": false,
+  "checkpoint_revision": "fd5cc3e34507e9f15c0509a1cfde747d87ba25b0"
+}
